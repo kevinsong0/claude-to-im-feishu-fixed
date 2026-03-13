@@ -35,6 +35,7 @@ $PidFile    = Join-Path $RuntimeDir 'bridge.pid'
 $StatusFile = Join-Path $RuntimeDir 'status.json'
 $LogFile    = Join-Path $CtiHome 'logs' 'bridge.log'
 $DaemonMjs  = Join-Path $SkillDir 'dist' 'daemon.mjs'
+$LauncherMjs = Join-Path $SkillDir 'launcher-clean.mjs'
 
 $ServiceName = 'ClaudeToIMBridge'
 
@@ -213,16 +214,17 @@ function Install-NSSMService {
 function Start-Fallback {
     $nodePath = Get-NodePath
 
-    # Clean env
-    $envClone = [System.Collections.Hashtable]::new()
-    foreach ($key in [System.Environment]::GetEnvironmentVariables().Keys) {
-        $envClone[$key] = [System.Environment]::GetEnvironmentVariable($key)
-    }
-    # Remove CLAUDECODE
+    # Clean env - remove HTTP_PROXY/HTTPS_PROXY to allow direct connections
+    # (Feishu/Lark are Chinese services and don't need proxy)
+    [System.Environment]::SetEnvironmentVariable('HTTP_PROXY', $null)
+    [System.Environment]::SetEnvironmentVariable('HTTPS_PROXY', $null)
+    [System.Environment]::SetEnvironmentVariable('http_proxy', $null)
+    [System.Environment]::SetEnvironmentVariable('https_proxy', $null)
     [System.Environment]::SetEnvironmentVariable('CLAUDECODE', $null)
 
+    # Use launcher-clean.mjs which clears proxy BEFORE importing any modules
     $proc = Start-Process -FilePath $nodePath `
-        -ArgumentList $DaemonMjs `
+        -ArgumentList $LauncherMjs `
         -WorkingDirectory $SkillDir `
         -WindowStyle Hidden `
         -RedirectStandardOutput $LogFile `

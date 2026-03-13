@@ -73,6 +73,17 @@ export function buildSubprocessEnv(): Record<string, string> {
     }
   }
 
+  // Always strip CLAUDECODE to prevent nested session detection
+  for (const key of ENV_ALWAYS_STRIP) {
+    delete out[key];
+  }
+
+  // Clear ANTHROPIC_MODEL if it's set to an invalid model (like kimi)
+  if (out.ANTHROPIC_MODEL && out.ANTHROPIC_MODEL.includes('kimi')) {
+    console.log('[llm-provider] Clearing invalid ANTHROPIC_MODEL:', out.ANTHROPIC_MODEL);
+    delete out.ANTHROPIC_MODEL;
+  }
+
   return out;
 }
 
@@ -80,7 +91,13 @@ export function buildSubprocessEnv(): Record<string, string> {
 
 function isExecutable(p: string): boolean {
   try {
-    fs.accessSync(p, fs.constants.X_OK);
+    // On Windows, fs.accessSync with X_OK doesn't work for .exe files
+    // Just check if file exists and is readable
+    fs.accessSync(p, fs.constants.R_OK);
+    // Also verify it has .exe extension on Windows
+    if (process.platform === 'win32') {
+      return p.toLowerCase().endsWith('.exe') || p.toLowerCase().endsWith('.cmd') || p.toLowerCase().endsWith('.bat');
+    }
     return true;
   } catch {
     return false;
@@ -234,9 +251,15 @@ export class SDKLLMProvider implements LLMProvider {
                   };
                 },
             };
+            console.log('[llm-provider] cliPath:', cliPath);
             if (cliPath) {
               queryOptions.pathToClaudeCodeExecutable = cliPath;
+              const isJavaScriptModule = cliPath.endsWith('.js') || cliPath.endsWith('.mjs');
+              if (isJavaScriptModule) {
+                queryOptions.executable = 'node';
+              }
             }
+            console.log('[llm-provider] queryOptions:', JSON.stringify(queryOptions, null, 2));
 
             const prompt = buildPrompt(params.prompt, params.files);
             const q = query({

@@ -4,6 +4,16 @@
  * Assembles all DI implementations and starts the bridge.
  */
 
+// Clear proxy env vars to fix Feishu WebSocket connection issues
+delete process.env.HTTP_PROXY;
+delete process.env.HTTPS_PROXY;
+delete process.env.http_proxy;
+delete process.env.https_proxy;
+process.env.NO_PROXY = 'localhost,127.0.0.1,open.feishu.cn,open.larksuite.com,msg-frontier.feishu.cn';
+
+// Set axios to not use proxy
+process.env.axios_proxy_off = 'true';
+
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -40,7 +50,7 @@ async function resolveProvider(config: Config, pendingPerms: PendingPermissions)
   }
 
   if (runtime === 'auto') {
-    const cliPath = resolveClaudeCliPath();
+    const cliPath = config.claudeCodeExecutable || resolveClaudeCliPath();
     if (cliPath) {
       console.log(`[claude-to-im] Auto: using Claude CLI at ${cliPath}`);
       return new SDKLLMProvider(pendingPerms, cliPath, config.autoApprove);
@@ -51,7 +61,10 @@ async function resolveProvider(config: Config, pendingPerms: PendingPermissions)
   }
 
   // Default: claude
-  const cliPath = resolveClaudeCliPath();
+  console.log('[claude-to-im] Full config:', JSON.stringify(config, null, 2));
+  const cliPath = config.claudeCodeExecutable || resolveClaudeCliPath();
+  console.log(`[claude-to-im] Config claudeCodeExecutable: ${JSON.stringify(config.claudeCodeExecutable)}`);
+  console.log(`[claude-to-im] Resolved cliPath: ${JSON.stringify(cliPath)}`);
   if (!cliPath) {
     console.error(
       '[claude-to-im] FATAL: Cannot find the `claude` CLI executable.\n' +

@@ -28,7 +28,11 @@ const MAX_ROTATED = 3;
 let logStream: fs.WriteStream | null = null;
 
 function openLogStream(): fs.WriteStream {
-  return fs.createWriteStream(LOG_PATH, { flags: 'a' });
+  const stream = fs.createWriteStream(LOG_PATH, { flags: 'a' });
+  stream.on('error', (err) => {
+    process.stderr.write(`[logger] Stream error: ${err.message}\n`);
+  });
+  return stream;
 }
 
 function rotateIfNeeded(): void {
@@ -46,16 +50,21 @@ function rotateIfNeeded(): void {
   }
 
   // Rotate: delete .3, shift .2→.3, .1→.2, current→.1
-  const path3 = `${LOG_PATH}.${MAX_ROTATED}`;
-  if (fs.existsSync(path3)) fs.unlinkSync(path3);
+  try {
+    const path3 = `${LOG_PATH}.${MAX_ROTATED}`;
+    if (fs.existsSync(path3)) fs.unlinkSync(path3);
 
-  for (let i = MAX_ROTATED - 1; i >= 1; i--) {
-    const src = `${LOG_PATH}.${i}`;
-    const dst = `${LOG_PATH}.${i + 1}`;
-    if (fs.existsSync(src)) fs.renameSync(src, dst);
+    for (let i = MAX_ROTATED - 1; i >= 1; i--) {
+      const src = `${LOG_PATH}.${i}`;
+      const dst = `${LOG_PATH}.${i + 1}`;
+      if (fs.existsSync(src)) fs.renameSync(src, dst);
+    }
+
+    fs.renameSync(LOG_PATH, `${LOG_PATH}.1`);
+  } catch (err) {
+    process.stderr.write(`[logger] Rotation failed: ${err}\n`);
   }
 
-  fs.renameSync(LOG_PATH, `${LOG_PATH}.1`);
   logStream = openLogStream();
 }
 
